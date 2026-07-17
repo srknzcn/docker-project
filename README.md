@@ -6,7 +6,7 @@ The Docker image namespace or owner is always requested explicitly. It is never 
 
 ## Install
 
-On macOS or Linux, install the skill for both Codex and Claude Code with one command:
+On macOS or Linux, start the interactive installer with one command:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/srknzcn/docker-project/main/install.sh | bash
@@ -14,15 +14,26 @@ curl -fsSL https://raw.githubusercontent.com/srknzcn/docker-project/main/install
 
 No GitHub account is required. The machine needs `curl`, `git`, and `python3`.
 
+The installer detects Codex and Claude Code, shows whether each one was found, and asks where to install the skill. Both are selected by default; press Enter to install for both, choose `1` for Codex only, choose `2` for Claude Code only, or choose `q` to cancel. Selecting an agent that is not installed prepares its skill directory for later use.
+
+When no interactive terminal is available, the installer defaults to both clients. Automation can select explicitly:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/srknzcn/docker-project/main/install.sh | DOCKER_PROJECT_AGENTS=codex bash
+curl -fsSL https://raw.githubusercontent.com/srknzcn/docker-project/main/install.sh | DOCKER_PROJECT_AGENTS=claude bash
+curl -fsSL https://raw.githubusercontent.com/srknzcn/docker-project/main/install.sh | DOCKER_PROJECT_AGENTS=both bash
+```
+
 The installer:
 
 - Creates or reuses one shared Git checkout.
-- Exposes it at `~/.codex/skills/docker-project` and `~/.claude/skills/docker-project`.
-- Adds an automatic-update `SessionStart` hook to both clients.
+- Exposes it only to the selected client or clients.
+- Adds an automatic-update `SessionStart` hook only to selected clients.
+- Leaves unselected client skill and config files untouched.
 - Preserves unrelated settings and creates timestamped backups before changing existing config files.
 - Stops without deleting anything if it finds a conflicting installation.
 
-After installation, restart Codex and Claude Code. In Codex, open `/hooks` once and trust the `docker-project` hook. The install command is idempotent, so it can be run again safely to repair missing links or hook entries.
+After installation, restart the selected clients. If Codex was selected, open `/hooks` once and trust the `docker-project` hook. The install command is idempotent, so it can be run again safely to repair missing links or hook entries.
 
 ## Use
 
@@ -55,7 +66,7 @@ Start generated projects with:
 
 ## Automatic updates
 
-Each new Codex or Claude Code session checks the shared checkout for updates and runs a fast-forward-only pull.
+Each new session in a selected client checks the shared checkout for updates and runs a fast-forward-only pull.
 
 - Local changes are never overwritten.
 - Concurrent updates are skipped safely.
@@ -133,7 +144,7 @@ Both clients use the same `SKILL.md`, scripts, references, and templates.
 
 - Codex can use `agents/openai.yaml` for UI metadata.
 - Claude Code uses `${CLAUDE_SKILL_DIR}` to locate bundled resources.
-- The one-command installer keeps both clients on the same revision.
+- When both clients are selected, the installer keeps them on the same revision.
 
 ## Development
 

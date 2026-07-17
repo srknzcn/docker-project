@@ -20,9 +20,12 @@ HOOK_MARKER = "docker-project-auto-update"
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--updater", type=Path, required=True)
-    parser.add_argument("--codex-config", type=Path, required=True)
-    parser.add_argument("--claude-config", type=Path, required=True)
-    return parser.parse_args()
+    parser.add_argument("--codex-config", type=Path)
+    parser.add_argument("--claude-config", type=Path)
+    args = parser.parse_args()
+    if args.codex_config is None and args.claude_config is None:
+        parser.error("at least one of --codex-config or --claude-config is required")
+    return args
 
 
 def load_config(path: Path) -> dict[str, Any]:
@@ -132,19 +135,22 @@ def main() -> int:
 
     command = f"{shlex.quote(str(updater))} --quiet # {HOOK_MARKER}"
     try:
-        codex_path = args.codex_config.expanduser()
-        claude_path = args.claude_config.expanduser()
-        codex_original = load_config(codex_path)
-        claude_original = load_config(claude_path)
-        codex_updated = merged_config(codex_original, command)
-        claude_updated = merged_config(claude_original, command)
-        codex_changed = write_config(codex_path, codex_original, codex_updated)
-        claude_changed = write_config(claude_path, claude_original, claude_updated)
+        configs: list[tuple[str, Path]] = []
+        if args.codex_config is not None:
+            configs.append(("Codex", args.codex_config.expanduser()))
+        if args.claude_config is not None:
+            configs.append(("Claude Code", args.claude_config.expanduser()))
+
+        prepared: list[tuple[str, Path, dict[str, Any], dict[str, Any]]] = []
+        for label, path in configs:
+            original = load_config(path)
+            prepared.append((label, path, original, merged_config(original, command)))
     except ValueError as exc:
         raise SystemExit(f"Hook kurulamadı: {exc}") from exc
 
-    print(f"Codex hook: {'güncellendi' if codex_changed else 'zaten güncel'}")
-    print(f"Claude Code hook: {'güncellendi' if claude_changed else 'zaten güncel'}")
+    for label, path, original, updated in prepared:
+        changed = write_config(path, original, updated)
+        print(f"{label} hook: {'güncellendi' if changed else 'zaten güncel'}")
     return 0
 
 

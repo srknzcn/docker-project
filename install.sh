@@ -22,9 +22,86 @@ readonly CLAUDE_SKILL="${CLAUDE_ROOT}/skills/docker-project"
 readonly DEFAULT_INSTALL_DIR="${HOME}/.local/share/docker-project"
 readonly REQUESTED_INSTALL_DIR="${DOCKER_PROJECT_INSTALL_DIR:-${DEFAULT_INSTALL_DIR}}"
 
+INSTALL_CODEX=0
+INSTALL_CLAUDE=0
+CODEX_DETECTED=0
+CLAUDE_DETECTED=0
+
 fail() {
   printf 'docker-project installer: %s\n' "$1" >&2
   exit 1
+}
+
+detect_agents() {
+  if command -v codex >/dev/null 2>&1 || \
+    [[ -d "${CODEX_ROOT}" || -d "/Applications/Codex.app" || -d "${HOME}/Applications/Codex.app" ]]; then
+    CODEX_DETECTED=1
+  fi
+
+  if command -v claude >/dev/null 2>&1 || [[ -d "${CLAUDE_ROOT}" ]]; then
+    CLAUDE_DETECTED=1
+  fi
+}
+
+detection_label() {
+  if [[ "$1" -eq 1 ]]; then
+    printf 'kurulu bulundu'
+  else
+    printf 'bulunamadı'
+  fi
+}
+
+select_agents() {
+  local choice="${DOCKER_PROJECT_AGENTS:-}"
+  local normalized=""
+  local interactive=0
+
+  printf 'Agent tespiti:\n' >&2
+  printf '  [x] 1) Codex (%s)\n' "$(detection_label "${CODEX_DETECTED}")" >&2
+  printf '  [x] 2) Claude Code (%s)\n' "$(detection_label "${CLAUDE_DETECTED}")" >&2
+
+  if [[ -z "${choice}" && ( -t 1 || -t 2 ) && -r /dev/tty && -w /dev/tty ]]; then
+    interactive=1
+  elif [[ -z "${choice}" ]]; then
+    choice="both"
+    printf 'İnteraktif terminal bulunamadı; varsayılan olarak ikisi seçildi.\n' >&2
+  fi
+
+  while true; do
+    if [[ "${interactive}" -eq 1 ]]; then
+      printf 'Kurulum seçimi [Enter=ikisi, 1=Codex, 2=Claude Code, q=iptal]: ' >/dev/tty
+      IFS= read -r choice </dev/tty || choice=""
+    fi
+
+    normalized="$(printf '%s' "${choice}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+    case "${normalized}" in
+      ""|both|all|1,2|2,1|12|21)
+        INSTALL_CODEX=1
+        INSTALL_CLAUDE=1
+        return 0
+        ;;
+      1|codex)
+        INSTALL_CODEX=1
+        INSTALL_CLAUDE=0
+        return 0
+        ;;
+      2|claude|claude-code|claudecode)
+        INSTALL_CODEX=0
+        INSTALL_CLAUDE=1
+        return 0
+        ;;
+      q|quit|cancel|iptal|0)
+        printf 'Kurulum iptal edildi.\n' >&2
+        return 2
+        ;;
+      *)
+        if [[ "${interactive}" -eq 0 ]]; then
+          fail "DOCKER_PROJECT_AGENTS değeri both, codex veya claude olmalı."
+        fi
+        printf 'Geçersiz seçim. 1, 2, Enter veya q kullan.\n' >/dev/tty
+        ;;
+    esac
+  done
 }
 
 physical_directory() {
@@ -49,9 +126,9 @@ choose_install_directory() {
 
   if [[ -n "${SCRIPT_DIR}" && -n "${requested_physical}" && "${requested_physical}" == "${SCRIPT_DIR}" ]]; then
     printf '%s\n' "${SCRIPT_DIR}"
-  elif is_docker_project_checkout "${CODEX_SKILL}"; then
+  elif [[ "${INSTALL_CODEX}" -eq 1 ]] && is_docker_project_checkout "${CODEX_SKILL}"; then
     physical_directory "${CODEX_SKILL}"
-  elif is_docker_project_checkout "${CLAUDE_SKILL}"; then
+  elif [[ "${INSTALL_CLAUDE}" -eq 1 ]] && is_docker_project_checkout "${CLAUDE_SKILL}"; then
     physical_directory "${CLAUDE_SKILL}"
   else
     printf '%s\n' "${REQUESTED_INSTALL_DIR}"
@@ -83,7 +160,7 @@ ensure_checkout() {
     fail "Clone edilen repository geçerli bir docker-project checkout'u değil."
 }
 
-ensure_skill_link() {
+check_skill_link() {
   local target="$1"
   local install_directory="$2"
   local target_physical=""
@@ -101,14 +178,39 @@ ensure_skill_link() {
   if [[ -e "${target}" || -L "${target}" ]]; then
     fail "${target} zaten mevcut ve farklı bir konuma işaret ediyor. Dosya silinmedi."
   fi
+}
+
+ensure_skill_link() {
+  local target="$1"
+  local install_directory="$2"
+  local install_physical=""
+
+  install_physical="$(physical_directory "${install_directory}")"
+  if [[ -d "${target}" && "$(physical_directory "${target}")" == "${install_physical}" ]]; then
+    return
+  fi
 
   mkdir -p -- "$(dirname -- "${target}")"
   ln -s -- "${install_physical}" "${target}"
 }
 
 main() {
+  local selection_status=0
   local install_directory=""
   local updater=""
+  local selected_names=""
+  local hook_args=()
+
+  detect_agents
+  if select_agents; then
+    :
+  else
+    selection_status=$?
+    if [[ "${selection_status}" -eq 2 ]]; then
+      return 0
+    fi
+    return "${selection_status}"
+  fi
 
   command -v git >/dev/null 2>&1 || fail "git bulunamadı."
   command -v python3 >/dev/null 2>&1 || fail "python3 bulunamadı."
@@ -121,17 +223,37 @@ main() {
   [[ -f "${updater}" ]] || fail "Güncelleme scripti bulunamadı: ${updater}"
   chmod +x "${updater}"
 
-  ensure_skill_link "${CODEX_SKILL}" "${install_directory}"
-  ensure_skill_link "${CLAUDE_SKILL}" "${install_directory}"
+  if [[ "${INSTALL_CODEX}" -eq 1 ]]; then
+    check_skill_link "${CODEX_SKILL}" "${install_directory}"
+  fi
+  if [[ "${INSTALL_CLAUDE}" -eq 1 ]]; then
+    check_skill_link "${CLAUDE_SKILL}" "${install_directory}"
+  fi
 
-  python3 "${install_directory}/scripts/install_session_hooks.py" \
-    --updater "${updater}" \
-    --codex-config "${CODEX_ROOT}/hooks.json" \
-    --claude-config "${CLAUDE_ROOT}/settings.json"
+  hook_args=(--updater "${updater}")
+  if [[ "${INSTALL_CODEX}" -eq 1 ]]; then
+    ensure_skill_link "${CODEX_SKILL}" "${install_directory}"
+    hook_args+=(--codex-config "${CODEX_ROOT}/hooks.json")
+    selected_names="Codex"
+  fi
+  if [[ "${INSTALL_CLAUDE}" -eq 1 ]]; then
+    ensure_skill_link "${CLAUDE_SKILL}" "${install_directory}"
+    hook_args+=(--claude-config "${CLAUDE_ROOT}/settings.json")
+    if [[ -n "${selected_names}" ]]; then
+      selected_names="${selected_names} ve Claude Code"
+    else
+      selected_names="Claude Code"
+    fi
+  fi
+
+  python3 "${install_directory}/scripts/install_session_hooks.py" "${hook_args[@]}"
 
   printf 'docker-project kuruldu: %s\n' "${install_directory}"
-  printf 'Codex ve Claude Code SessionStart otomatik güncelleme hook\x27ları etkinleştirildi.\n'
-  printf 'Yeni oturum açmadan önce Codex /hooks ekranından hook\x27u güvenilir olarak onayla.\n'
+  printf 'Kurulan agentlar: %s\n' "${selected_names}"
+  printf 'Seçilen agentların SessionStart otomatik güncelleme hook\x27ları etkinleştirildi.\n'
+  if [[ "${INSTALL_CODEX}" -eq 1 ]]; then
+    printf 'Yeni Codex oturumu açmadan önce /hooks ekranından hook\x27u güvenilir olarak onayla.\n'
+  fi
 }
 
 main "$@"
