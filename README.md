@@ -81,14 +81,40 @@ Restart Codex after installation if the skill is not discovered immediately.
 
 ### Claude Code
 
-Clone the same repository into the Claude Code personal skills directory:
+1. Confirm that GitHub CLI is authenticated with an account that can access the private repository:
+
+   ```bash
+   gh auth status
+   ```
+
+2. Clone the repository into the Claude Code personal skills directory:
+
+   ```bash
+   mkdir -p ~/.claude/skills
+   gh repo clone srknzcn/docker-project ~/.claude/skills/docker-project
+   ```
+
+3. Verify that Claude Code can find the skill entrypoint:
+
+   ```bash
+   test -f ~/.claude/skills/docker-project/SKILL.md && echo "docker-project installed"
+   ```
+
+4. Start Claude Code from a project directory:
+
+   ```bash
+   claude
+   ```
+
+5. Run `/skills` to verify discovery, then invoke the skill with `/docker-project`.
+
+If `~/.claude/skills` did not exist when Claude Code started, restart Claude Code once before step 5.
+
+To update an existing Claude Code installation:
 
 ```bash
-mkdir -p ~/.claude/skills
-gh repo clone srknzcn/docker-project ~/.claude/skills/docker-project
+git -C ~/.claude/skills/docker-project pull
 ```
-
-If `~/.claude/skills` did not exist when Claude Code started, restart Claude Code once. Verify discovery with `/skills`.
 
 ### Both clients on the same macOS or Linux machine
 
