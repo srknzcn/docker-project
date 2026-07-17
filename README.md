@@ -1,26 +1,90 @@
 # Docker Project
 
-`docker-project` is an Agent Skill for creating a consistent, runtime-specific Docker structure for new and existing projects. It works with both Codex Desktop and Claude Code, inspects the current folder before acting, detects the application stack when possible, and asks for missing project details only when they cannot be inferred safely.
+`docker-project` is an Agent Skill that creates a consistent, runtime-specific Docker structure for new and existing projects. It supports Codex and Claude Code, detects the application stack when possible, and asks only for information that cannot be inferred safely.
 
-The Docker image namespace or owner is always requested explicitly. It is never inferred from Git remotes, existing environment files, organization names, or previous projects.
+The Docker image namespace or owner is always requested explicitly. It is never inferred from Git remotes, environment files, organization names, or previous projects.
 
-## What it does
+## Install
+
+On macOS or Linux, install the skill for both Codex and Claude Code with one command:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/srknzcn/docker-project/main/install.sh | bash
+```
+
+No GitHub account is required. The machine needs `curl`, `git`, and `python3`.
+
+The installer:
+
+- Creates or reuses one shared Git checkout.
+- Exposes it at `~/.codex/skills/docker-project` and `~/.claude/skills/docker-project`.
+- Adds an automatic-update `SessionStart` hook to both clients.
+- Preserves unrelated settings and creates timestamped backups before changing existing config files.
+- Stops without deleting anything if it finds a conflicting installation.
+
+After installation, restart Codex and Claude Code. In Codex, open `/hooks` once and trust the `docker-project` hook. The install command is idempotent, so it can be run again safely to repair missing links or hook entries.
+
+## Use
+
+From the target project directory, invoke the skill in Codex:
+
+```text
+$docker-project kullanarak bu projeye Docker yapısı oluştur.
+```
+
+In Claude Code:
+
+```text
+/docker-project
+```
+
+For an existing project, the skill inspects manifests, entrypoints, framework files, current Docker files, and Git state before proposing changes. It then safely moves the application payload below `www/` when needed.
+
+For an empty directory, it asks for the project name, runtime or framework, topology, and any commands or ports that cannot use safe defaults. Requested frameworks are bootstrapped below `www/`.
+
+In every case, the skill stops and asks for the Docker image namespace or owner before generating files.
+
+Start generated projects with:
+
+```bash
+./docker/build.dev.sh
+./docker/build.prod.sh
+```
+
+`build.dev.sh` runs local development configuration. `build.prod.sh` runs production configuration on the current machine; it does not deploy, connect through SSH, push images, or operate on a remote Docker context.
+
+## Automatic updates
+
+Each new Codex or Claude Code session checks the shared checkout for updates and runs a fast-forward-only pull.
+
+- Local changes are never overwritten.
+- Concurrent updates are skipped safely.
+- Network or GitHub failures do not prevent the session from starting.
+- Resume, clear, and compaction events do not trigger extra updates.
+
+To check for updates manually and display errors:
+
+```bash
+~/.codex/skills/docker-project/scripts/update_skill.sh --verbose
+```
+
+## Capabilities
 
 - Detects Node.js, PHP, and Python applications from manifests and framework markers.
 - Supports single-service, backend plus web frontend, and backend plus mobile topologies.
-- Creates an obligatory `www/` source root.
-- Moves an existing application's payload below `www/` through a guarded dry-run and apply workflow.
-- Bootstraps requested frameworks into `www/` when starting from an empty folder.
+- Requires a root `www/` source directory plus root `docker/` and `etc/` directories.
+- Bootstraps requested frameworks into `www/` for empty projects.
+- Moves existing application code below `www/` through guarded dry-run and apply steps.
 - Generates only the runtime-specific packages and Dockerfiles required by each service.
 - Includes Supervisor and cron in every generated container.
 - Uses PHP 8.4 or newer for PHP projects.
-- Creates separate local development and production-mode build scripts.
-- Creates `.env.dev` and `.env.prod` orchestration profiles while preserving application-level environment resolution for blank values.
-- Generates health checks and restores the previous container when a replacement fails to start correctly.
+- Creates `.env.dev` and `.env.prod` orchestration profiles.
+- Preserves application-level environment resolution when root values are blank.
+- Generates health checks and restores the previous container when replacement startup fails.
 
 ## Supported layouts
 
-### Single service
+Single service:
 
 ```text
 www/
@@ -30,7 +94,7 @@ etc/
 .env.prod
 ```
 
-### Backend and web frontend
+Backend and web frontend:
 
 ```text
 www/
@@ -40,7 +104,7 @@ docker/
 etc/
 ```
 
-### Backend and mobile application
+Backend and mobile application:
 
 ```text
 www/
@@ -52,120 +116,26 @@ etc/
 
 Native mobile production artifacts remain outside Docker. Production mode starts only deployable backend or web services.
 
-## Client compatibility
+## Safety
 
-The shared `SKILL.md`, Python helpers, references, and templates are client-neutral. Bundled resources are resolved from the installed skill directory rather than the current project directory.
-
-- Codex uses `agents/openai.yaml` for optional UI metadata.
-- Claude Code ignores `agents/openai.yaml` and provides `${CLAUDE_SKILL_DIR}` for locating bundled resources.
-- Both clients use the same `name` and `description` frontmatter and can load the same repository without a client-specific copy of `SKILL.md`.
-
-## Installation
-
-### One-command installation
-
-Run this command on macOS or Linux to install the skill for both Codex and Claude Code:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/srknzcn/docker-project/main/install.sh | bash
-```
-
-No GitHub account or authentication is required. The machine needs `curl`, `git`, and `python3`.
-
-The installer:
-
-- Keeps one Git checkout for both clients. It reuses an existing compatible checkout when possible; otherwise it uses `~/.local/share/docker-project`.
-- Creates discovery links at `~/.codex/skills/docker-project` and `~/.claude/skills/docker-project`.
-- Safely merges a `SessionStart` hook into `~/.codex/hooks.json` and `~/.claude/settings.json`.
-- Preserves every unrelated setting and hook. Changed config files receive a timestamped backup.
-- Refuses to delete or replace a conflicting skill directory.
-
-Start a new Codex session and open `/hooks` once to review and trust the command hook. Restart Claude Code and Codex after the first installation if the skill is not discovered immediately.
-
-Every new `startup` session then runs a fast-forward-only update. The updater:
-
-- Updates the shared checkout with `git pull --ff-only`.
-- Skips silently when another update is already running.
-- Does not overwrite local changes; a dirty checkout is left untouched.
-- Does not prevent session startup when GitHub, the network, or authentication is unavailable; the hook has a 30-second timeout.
-- Does not run again for resume, clear, or compaction events.
-
-Run the installer again at any time to repair links or hook entries. It is idempotent and does not duplicate its hook:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/srknzcn/docker-project/main/install.sh | bash
-```
-
-To test or force an update manually and see errors:
-
-```bash
-~/.codex/skills/docker-project/scripts/update_skill.sh --verbose
-```
-
-The standard Codex skill installer only copies skill files and does not execute repository scripts. Automatic updates are enabled only after `install.sh` has been run once.
-
-### Codex-only manual installation
-
-If automatic updates and Claude Code compatibility are not needed, clone directly:
-
-```bash
-mkdir -p ~/.codex/skills
-git clone https://github.com/srknzcn/docker-project.git ~/.codex/skills/docker-project
-```
-
-Restart Codex after installation.
-
-### Claude Code-only manual installation
-
-If automatic updates and Codex compatibility are not needed:
-
-```bash
-mkdir -p ~/.claude/skills
-git clone https://github.com/srknzcn/docker-project.git ~/.claude/skills/docker-project
-```
-
-Restart Claude Code, run `/skills` to verify discovery, and invoke the skill with `/docker-project`.
-
-## Usage
-
-Invoke the skill from the project directory in Codex Desktop:
-
-```text
-$docker-project kullanarak bu projeye Docker yapısı oluştur.
-```
-
-Invoke it in Claude Code with:
-
-```text
-/docker-project
-```
-
-For an existing project, the skill inspects manifests, entrypoints, framework files, current Docker files, and Git state before proposing changes. For an empty directory, it asks for the project name, technology or framework, topology, and any commands or ports that cannot use safe defaults.
-
-In every case it stops and asks for the Docker image namespace or owner before rendering files.
-
-Generated projects are started with:
-
-```bash
-./docker/build.dev.sh
-./docker/build.prod.sh
-```
-
-`build.dev.sh` runs local development configuration. `build.prod.sh` runs production configuration on the current machine; it does not deploy, connect through SSH, push images, or operate on a remote Docker context.
-
-## Safety model
-
-- Review the normalization and render dry-runs before applying them.
-- Commit or back up an existing project before relocating source into `www/`.
 - Existing Docker structures and orchestration env files are not overwritten without explicit approval.
+- Existing projects are normalized only after reviewing dry-run output.
 - Nested Git repositories, submodules, symlinked targets, collisions, and populated destination paths stop the generic move workflow.
 - Actual env files and secrets are excluded from Git and Docker build contexts; tracked `.example` files document available values.
-- Framework bootstrap commands use reviewed argument arrays and stage output before moving it into the project.
+- Framework bootstrap commands stage output before moving it into the project.
 - Images are built before running containers are replaced.
 - Startup and health failures trigger rollback to the previous container.
 - Stateful services such as databases and Redis remain external unless project-owned containers are explicitly requested.
 
-## Development and validation
+## Client compatibility
+
+Both clients use the same `SKILL.md`, scripts, references, and templates.
+
+- Codex can use `agents/openai.yaml` for UI metadata.
+- Claude Code uses `${CLAUDE_SKILL_DIR}` to locate bundled resources.
+- The one-command installer keeps both clients on the same revision.
+
+## Development
 
 Validate the skill metadata:
 
@@ -173,10 +143,8 @@ Validate the skill metadata:
 python3 ~/.codex/skills/.system/skill-creator/scripts/quick_validate.py ~/.codex/skills/docker-project
 ```
 
-The bundled project validator checks generated layouts, shell syntax, required env fields, minimum PHP version, Supervisor and cron configuration, health checks, namespace handling, and unresolved placeholders. Replace `<skill-root>` with the installed skill directory for the active client:
+Validate a generated project:
 
 ```bash
 python3 "<skill-root>/scripts/validate_project.py" --project-root <generated-project>
 ```
-
-For an automatic-update installation, run `scripts/update_skill.sh --verbose` to diagnose update failures. Run `install.sh` again to repair missing or stale hook entries without duplicating them.
