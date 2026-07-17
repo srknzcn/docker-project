@@ -1,0 +1,3 @@
+# docker-project local environment
+.env.dev
+.env.prod

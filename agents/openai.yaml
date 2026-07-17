@@ -1,0 +1,4 @@
+interface:
+  display_name: "Docker Project"
+  short_description: "Projeye uygun Docker yapısını oluşturur"
+  default_prompt: "$docker-project kullanarak mevcut klasörü incele, namespace bilgisini benden iste, uygulamayı www altında oluştur veya güvenle taşı ve runtime'a özel dev/prod Docker yapısını hazırla."
