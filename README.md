@@ -1,6 +1,6 @@
 # Docker Project
 
-`docker-project` is a Codex skill for creating a consistent, runtime-specific Docker structure for new and existing projects. It inspects the current folder before acting, detects the application stack when possible, and asks for missing project details only when they cannot be inferred safely.
+`docker-project` is an Agent Skill for creating a consistent, runtime-specific Docker structure for new and existing projects. It works with both Codex Desktop and Claude Code, inspects the current folder before acting, detects the application stack when possible, and asks for missing project details only when they cannot be inferred safely.
 
 The Docker image namespace or owner is always requested explicitly. It is never inferred from Git remotes, existing environment files, organization names, or previous projects.
 
@@ -52,22 +52,67 @@ etc/
 
 Native mobile production artifacts remain outside Docker. Production mode starts only deployable backend or web services.
 
+## Client compatibility
+
+The shared `SKILL.md`, Python helpers, references, and templates are client-neutral. Bundled resources are resolved from the installed skill directory rather than the current project directory.
+
+- Codex uses `agents/openai.yaml` for optional UI metadata.
+- Claude Code ignores `agents/openai.yaml` and provides `${CLAUDE_SKILL_DIR}` for locating bundled resources.
+- Both clients use the same `name` and `description` frontmatter and can load the same repository without a client-specific copy of `SKILL.md`.
+
 ## Installation
+
+The repository is private. Authenticate with a GitHub account that has access before cloning:
+
+```bash
+gh auth login
+```
+
+### Codex Desktop
 
 Clone the repository into the Codex skills directory:
 
 ```bash
-gh repo clone <owner>/docker-project ~/.codex/skills/docker-project
+mkdir -p ~/.codex/skills
+gh repo clone srknzcn/docker-project ~/.codex/skills/docker-project
 ```
 
 Restart Codex after installation if the skill is not discovered immediately.
 
+### Claude Code
+
+Clone the same repository into the Claude Code personal skills directory:
+
+```bash
+mkdir -p ~/.claude/skills
+gh repo clone srknzcn/docker-project ~/.claude/skills/docker-project
+```
+
+If `~/.claude/skills` did not exist when Claude Code started, restart Claude Code once. Verify discovery with `/skills`.
+
+### Both clients on the same macOS or Linux machine
+
+Keep one checkout and expose it to Claude Code with a symbolic link so both clients always use the same revision:
+
+```bash
+mkdir -p ~/.claude/skills
+ln -s ~/.codex/skills/docker-project ~/.claude/skills/docker-project
+```
+
+Run this only when `~/.claude/skills/docker-project` does not already exist. Restart Claude Code once after creating the link.
+
 ## Usage
 
-Invoke the skill from the project directory:
+Invoke the skill from the project directory in Codex Desktop:
 
 ```text
 $docker-project kullanarak bu projeye Docker yapısı oluştur.
+```
+
+Invoke it in Claude Code with:
+
+```text
+/docker-project
 ```
 
 For an existing project, the skill inspects manifests, entrypoints, framework files, current Docker files, and Git state before proposing changes. For an empty directory, it asks for the project name, technology or framework, topology, and any commands or ports that cannot use safe defaults.
@@ -103,8 +148,10 @@ Validate the skill metadata:
 python3 ~/.codex/skills/.system/skill-creator/scripts/quick_validate.py ~/.codex/skills/docker-project
 ```
 
-The bundled project validator checks generated layouts, shell syntax, required env fields, minimum PHP version, Supervisor and cron configuration, health checks, namespace handling, and unresolved placeholders:
+The bundled project validator checks generated layouts, shell syntax, required env fields, minimum PHP version, Supervisor and cron configuration, health checks, namespace handling, and unresolved placeholders. Replace `<skill-root>` with the installed skill directory for the active client:
 
 ```bash
-python3 scripts/validate_project.py --project-root <generated-project>
+python3 "<skill-root>/scripts/validate_project.py" --project-root <generated-project>
 ```
+
+Update each independent checkout with `git pull`. A shared symbolic-link installation needs to be updated only from its real checkout.

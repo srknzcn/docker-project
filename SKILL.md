@@ -7,6 +7,15 @@ description: Inspect the current folder first and bootstrap a standardized Docke
 
 Create a project-specific Docker structure after inspecting the current folder. Prefer repository evidence over questions. Ask for project details only when the folder is empty or material decisions remain ambiguous. Always obtain the Docker image namespace from the user.
 
+## Client-neutral resource resolution
+
+- Before opening a bundled reference or invoking a bundled script, resolve the absolute directory containing this `SKILL.md`; call it `<skill-root>`.
+- In Claude Code, use the expanded `${CLAUDE_SKILL_DIR}` value as `<skill-root>`.
+- In Codex, use the absolute docker-project skill directory supplied when the skill is loaded. Never derive it from the target project or current working directory.
+- Replace every `<skill-root>` placeholder below with that absolute path. Never pass the literal placeholder to a tool or shell.
+- Before the first helper invocation, verify that `<skill-root>/scripts/detect_project.py` and `<skill-root>/references/standard.md` exist. Stop and report a broken skill installation if either is missing.
+- Resolve every bundled `scripts/`, `references/`, and `assets/` path against `<skill-root>`. Keep `--project-root` pointed at the user's target project.
+
 ## Non-negotiable contract
 
 - Work only on the local machine. Never SSH, deploy, or mutate a remote host unless the user explicitly asks.
@@ -38,7 +47,7 @@ Create a project-specific Docker structure after inspecting the current folder. 
 2. Run the detector:
 
    ```bash
-   python3 scripts/detect_project.py --project-root <project-root>
+   python3 "<skill-root>/scripts/detect_project.py" --project-root <project-root>
    ```
 
 3. Branch on the detector result:
@@ -46,45 +55,45 @@ Create a project-specific Docker structure after inspecting the current folder. 
    - For `folder_state=populated` with `needs_input`, inspect the existing code more deeply and infer what evidence supports. Ask only for decisions that remain unsafe to infer.
    - For `folder_state=empty`, ask for the project name, runtime/framework, topology (`single`, `split-web`, or `mobile-backend`), and application commands or ports when they cannot follow the standard defaults. Derive source paths from the mandatory `www` layout.
 4. Apply the namespace hard gate. Do not render anything until the user has explicitly supplied or confirmed the namespace in the current interaction.
-5. Read [profiles.md](references/profiles.md) for the selected topology, [standard.md](references/standard.md) for invariants, and [bootstrap.md](references/bootstrap.md) when creating or relocating source.
+5. Read `<skill-root>/references/profiles.md` for the selected topology, `<skill-root>/references/standard.md` for invariants, and `<skill-root>/references/bootstrap.md` when creating or relocating source.
 6. Preview source normalization before changing files:
 
    ```bash
-   python3 scripts/normalize_source.py --project-root <project-root> --runtime <auto-or-explicit> --topology <auto-or-explicit> --dry-run
+   python3 "<skill-root>/scripts/normalize_source.py" --project-root <project-root> --runtime <auto-or-explicit> --topology <auto-or-explicit> --dry-run
    ```
 
 7. Inspect every planned move and collision. Apply the plan, then rerun the detector. Do not bootstrap over existing code. For submodules or nested Git repositories, stop the generic move and prepare a dedicated Git path migration.
 
    ```bash
-   python3 scripts/normalize_source.py --project-root <project-root> --runtime <auto-or-explicit> --topology <auto-or-explicit> --apply
-   python3 scripts/detect_project.py --project-root <project-root>
+   python3 "<skill-root>/scripts/normalize_source.py" --project-root <project-root> --runtime <auto-or-explicit> --topology <auto-or-explicit> --apply
+   python3 "<skill-root>/scripts/detect_project.py" --project-root <project-root>
    ```
 
 8. For an initially empty folder with a requested framework, resolve the current non-interactive bootstrap command from the framework's official documentation. Preview and run it through the guarded bootstrap helper for each applicable service target. The JSON command must contain a `{target}` argument and must disable nested Git initialization.
 
    ```bash
-   python3 scripts/bootstrap_framework.py --project-root <project-root> --target <www-service-path> --runtime <runtime> --framework <framework> --command-json '<json-array-with-{target}>' --dry-run
-   python3 scripts/bootstrap_framework.py --project-root <project-root> --target <www-service-path> --runtime <runtime> --framework <framework> --command-json '<json-array-with-{target}>' --apply
+   python3 "<skill-root>/scripts/bootstrap_framework.py" --project-root <project-root> --target <www-service-path> --runtime <runtime> --framework <framework> --command-json '<json-array-with-{target}>' --dry-run
+   python3 "<skill-root>/scripts/bootstrap_framework.py" --project-root <project-root> --target <www-service-path> --runtime <runtime> --framework <framework> --command-json '<json-array-with-{target}>' --apply
    ```
 
 9. Rerun detection and verify the generated or relocated application manifests, framework, commands, ports, and all source paths below `www/`. Audit preserved root CI/editor/Git ignore files for references to old source paths and update only the affected references.
 10. Preview the generated Docker plan:
 
    ```bash
-   python3 scripts/render_project.py --project-root <project-root> --namespace <user-provided-namespace> --runtime auto --topology auto --dry-run
+   python3 "<skill-root>/scripts/render_project.py" --project-root <project-root> --namespace <user-provided-namespace> --runtime auto --topology auto --dry-run
    ```
 
 11. Inspect the proposed paths, namespace, runtime-specific packages, and commands. Supply explicit `--runtime`, `--topology`, `www` source paths, ports, or commands when auto-detection is unsuitable.
 12. Apply only after the plan is correct:
 
    ```bash
-   python3 scripts/render_project.py --project-root <project-root> --namespace <user-provided-namespace> --runtime auto --topology auto --apply
+   python3 "<skill-root>/scripts/render_project.py" --project-root <project-root> --namespace <user-provided-namespace> --runtime auto --topology auto --apply
    ```
 
 13. Validate the result:
 
    ```bash
-   python3 scripts/validate_project.py --project-root <project-root>
+   python3 "<skill-root>/scripts/validate_project.py" --project-root <project-root>
    ```
 
 14. Run `bash -n` on generated shell scripts. For relocated projects, run the existing test/build commands from their new `www` path. Build or start containers only when the user requested a working runtime, not merely file generation.
