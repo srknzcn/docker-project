@@ -62,22 +62,15 @@ The shared `SKILL.md`, Python helpers, references, and templates are client-neut
 
 ## Installation
 
-The repository is private. Authenticate once with a GitHub account that has access:
+### One-command installation
+
+Run this command on macOS or Linux to install the skill for both Codex and Claude Code:
 
 ```bash
-gh auth login
-gh auth setup-git
+curl -fsSL https://raw.githubusercontent.com/srknzcn/docker-project/main/install.sh | bash
 ```
 
-### Recommended: install for Codex and Claude Code with automatic updates
-
-Clone a temporary installer checkout and run the installer:
-
-```bash
-installer_dir="$(mktemp -d)"
-gh repo clone srknzcn/docker-project "$installer_dir/docker-project"
-bash "$installer_dir/docker-project/install.sh"
-```
+No GitHub account or authentication is required. The machine needs `curl`, `git`, and `python3`.
 
 The installer:
 
@@ -97,16 +90,10 @@ Every new `startup` session then runs a fast-forward-only update. The updater:
 - Does not prevent session startup when GitHub, the network, or authentication is unavailable; the hook has a 30-second timeout.
 - Does not run again for resume, clear, or compaction events.
 
-Because the repository is private, Git credentials must remain available on every installed machine. Check them with:
-
-```bash
-gh auth status
-```
-
 Run the installer again at any time to repair links or hook entries. It is idempotent and does not duplicate its hook:
 
 ```bash
-bash ~/.codex/skills/docker-project/install.sh
+curl -fsSL https://raw.githubusercontent.com/srknzcn/docker-project/main/install.sh | bash
 ```
 
 To test or force an update manually and see errors:
@@ -123,7 +110,7 @@ If automatic updates and Claude Code compatibility are not needed, clone directl
 
 ```bash
 mkdir -p ~/.codex/skills
-gh repo clone srknzcn/docker-project ~/.codex/skills/docker-project
+git clone https://github.com/srknzcn/docker-project.git ~/.codex/skills/docker-project
 ```
 
 Restart Codex after installation.
@@ -134,7 +121,7 @@ If automatic updates and Codex compatibility are not needed:
 
 ```bash
 mkdir -p ~/.claude/skills
-gh repo clone srknzcn/docker-project ~/.claude/skills/docker-project
+git clone https://github.com/srknzcn/docker-project.git ~/.claude/skills/docker-project
 ```
 
 Restart Claude Code, run `/skills` to verify discovery, and invoke the skill with `/docker-project`.

@@ -2,8 +2,19 @@
 
 set -Eeuo pipefail
 
-readonly REPOSITORY_URL="https://github.com/srknzcn/docker-project.git"
-readonly SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+resolve_script_directory() {
+  local source_path="${BASH_SOURCE[0]:-}"
+  local candidate=""
+
+  [[ -n "${source_path}" && -f "${source_path}" ]] || return 0
+  candidate="$(cd -- "$(dirname -- "${source_path}")" && pwd -P)"
+  [[ -f "${candidate}/SKILL.md" ]] || return 0
+  grep -Eq '^name:[[:space:]]+docker-project[[:space:]]*$' "${candidate}/SKILL.md" || return 0
+  printf '%s\n' "${candidate}"
+}
+
+readonly REPOSITORY_URL="${DOCKER_PROJECT_REPOSITORY_URL:-https://github.com/srknzcn/docker-project.git}"
+readonly SCRIPT_DIR="$(resolve_script_directory)"
 readonly CODEX_ROOT="${CODEX_HOME:-${HOME}/.codex}"
 readonly CLAUDE_ROOT="${CLAUDE_CONFIG_DIR:-${HOME}/.claude}"
 readonly CODEX_SKILL="${CODEX_ROOT}/skills/docker-project"
@@ -36,16 +47,12 @@ choose_install_directory() {
     requested_physical="$(physical_directory "${REQUESTED_INSTALL_DIR}")"
   fi
 
-  if [[ -n "${DOCKER_PROJECT_INSTALL_DIR:-}" && "${requested_physical}" == "${SCRIPT_DIR}" ]]; then
+  if [[ -n "${SCRIPT_DIR}" && -n "${requested_physical}" && "${requested_physical}" == "${SCRIPT_DIR}" ]]; then
     printf '%s\n' "${SCRIPT_DIR}"
   elif is_docker_project_checkout "${CODEX_SKILL}"; then
     physical_directory "${CODEX_SKILL}"
   elif is_docker_project_checkout "${CLAUDE_SKILL}"; then
     physical_directory "${CLAUDE_SKILL}"
-  elif [[ "${SCRIPT_DIR}" == "$(physical_directory "$(dirname -- "${CODEX_SKILL}")" 2>/dev/null || true)/docker-project" ]]; then
-    printf '%s\n' "${SCRIPT_DIR}"
-  elif [[ "${SCRIPT_DIR}" == "$(physical_directory "$(dirname -- "${CLAUDE_SKILL}")" 2>/dev/null || true)/docker-project" ]]; then
-    printf '%s\n' "${SCRIPT_DIR}"
   else
     printf '%s\n' "${REQUESTED_INSTALL_DIR}"
   fi
@@ -55,7 +62,7 @@ ensure_checkout() {
   local install_directory="$1"
   local source_remote="${REPOSITORY_URL}"
 
-  if [[ "$(physical_directory "${SCRIPT_DIR}")" == "$(physical_directory "${install_directory}" 2>/dev/null || true)" ]]; then
+  if [[ -n "${SCRIPT_DIR}" && "${SCRIPT_DIR}" == "$(physical_directory "${install_directory}" 2>/dev/null || true)" ]]; then
     return
   fi
 
@@ -65,18 +72,15 @@ ensure_checkout() {
     return
   fi
 
-  if git -C "${SCRIPT_DIR}" remote get-url origin >/dev/null 2>&1; then
+  if [[ -n "${SCRIPT_DIR}" ]] && git -C "${SCRIPT_DIR}" remote get-url origin >/dev/null 2>&1; then
     source_remote="$(git -C "${SCRIPT_DIR}" remote get-url origin)"
   fi
 
   mkdir -p -- "$(dirname -- "${install_directory}")"
-  if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-    gh repo clone srknzcn/docker-project "${install_directory}" || \
-      fail "Repository GitHub CLI ile clone edilemedi. 'gh auth status' çıktısını kontrol et."
-  else
-    git clone --quiet -- "${source_remote}" "${install_directory}" || \
-      fail "Repository clone edilemedi. Private repository erişimini 'gh auth status' ile kontrol et."
-  fi
+  git clone --quiet -- "${source_remote}" "${install_directory}" || \
+    fail "Repository clone edilemedi. Ağ bağlantısını ve Git kurulumunu kontrol et."
+  is_docker_project_checkout "${install_directory}" || \
+    fail "Clone edilen repository geçerli bir docker-project checkout'u değil."
 }
 
 ensure_skill_link() {
