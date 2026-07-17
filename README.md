@@ -62,70 +62,82 @@ The shared `SKILL.md`, Python helpers, references, and templates are client-neut
 
 ## Installation
 
-The repository is private. Authenticate with a GitHub account that has access before cloning:
+The repository is private. Authenticate once with a GitHub account that has access:
 
 ```bash
 gh auth login
+gh auth setup-git
 ```
 
-### Codex Desktop
+### Recommended: install for Codex and Claude Code with automatic updates
 
-Clone the repository into the Codex skills directory:
+Clone a temporary installer checkout and run the installer:
+
+```bash
+installer_dir="$(mktemp -d)"
+gh repo clone srknzcn/docker-project "$installer_dir/docker-project"
+bash "$installer_dir/docker-project/install.sh"
+```
+
+The installer:
+
+- Keeps one Git checkout for both clients. It reuses an existing compatible checkout when possible; otherwise it uses `~/.local/share/docker-project`.
+- Creates discovery links at `~/.codex/skills/docker-project` and `~/.claude/skills/docker-project`.
+- Safely merges a `SessionStart` hook into `~/.codex/hooks.json` and `~/.claude/settings.json`.
+- Preserves every unrelated setting and hook. Changed config files receive a timestamped backup.
+- Refuses to delete or replace a conflicting skill directory.
+
+Start a new Codex session and open `/hooks` once to review and trust the command hook. Restart Claude Code and Codex after the first installation if the skill is not discovered immediately.
+
+Every new `startup` session then runs a fast-forward-only update. The updater:
+
+- Updates the shared checkout with `git pull --ff-only`.
+- Skips silently when another update is already running.
+- Does not overwrite local changes; a dirty checkout is left untouched.
+- Does not prevent session startup when GitHub, the network, or authentication is unavailable; the hook has a 30-second timeout.
+- Does not run again for resume, clear, or compaction events.
+
+Because the repository is private, Git credentials must remain available on every installed machine. Check them with:
+
+```bash
+gh auth status
+```
+
+Run the installer again at any time to repair links or hook entries. It is idempotent and does not duplicate its hook:
+
+```bash
+bash ~/.codex/skills/docker-project/install.sh
+```
+
+To test or force an update manually and see errors:
+
+```bash
+~/.codex/skills/docker-project/scripts/update_skill.sh --verbose
+```
+
+The standard Codex skill installer only copies skill files and does not execute repository scripts. Automatic updates are enabled only after `install.sh` has been run once.
+
+### Codex-only manual installation
+
+If automatic updates and Claude Code compatibility are not needed, clone directly:
 
 ```bash
 mkdir -p ~/.codex/skills
 gh repo clone srknzcn/docker-project ~/.codex/skills/docker-project
 ```
 
-Restart Codex after installation if the skill is not discovered immediately.
+Restart Codex after installation.
 
-### Claude Code
+### Claude Code-only manual installation
 
-1. Confirm that GitHub CLI is authenticated with an account that can access the private repository:
-
-   ```bash
-   gh auth status
-   ```
-
-2. Clone the repository into the Claude Code personal skills directory:
-
-   ```bash
-   mkdir -p ~/.claude/skills
-   gh repo clone srknzcn/docker-project ~/.claude/skills/docker-project
-   ```
-
-3. Verify that Claude Code can find the skill entrypoint:
-
-   ```bash
-   test -f ~/.claude/skills/docker-project/SKILL.md && echo "docker-project installed"
-   ```
-
-4. Start Claude Code from a project directory:
-
-   ```bash
-   claude
-   ```
-
-5. Run `/skills` to verify discovery, then invoke the skill with `/docker-project`.
-
-If `~/.claude/skills` did not exist when Claude Code started, restart Claude Code once before step 5.
-
-To update an existing Claude Code installation:
-
-```bash
-git -C ~/.claude/skills/docker-project pull
-```
-
-### Both clients on the same macOS or Linux machine
-
-Keep one checkout and expose it to Claude Code with a symbolic link so both clients always use the same revision:
+If automatic updates and Codex compatibility are not needed:
 
 ```bash
 mkdir -p ~/.claude/skills
-ln -s ~/.codex/skills/docker-project ~/.claude/skills/docker-project
+gh repo clone srknzcn/docker-project ~/.claude/skills/docker-project
 ```
 
-Run this only when `~/.claude/skills/docker-project` does not already exist. Restart Claude Code once after creating the link.
+Restart Claude Code, run `/skills` to verify discovery, and invoke the skill with `/docker-project`.
 
 ## Usage
 
@@ -180,4 +192,4 @@ The bundled project validator checks generated layouts, shell syntax, required e
 python3 "<skill-root>/scripts/validate_project.py" --project-root <generated-project>
 ```
 
-Update each independent checkout with `git pull`. A shared symbolic-link installation needs to be updated only from its real checkout.
+For an automatic-update installation, run `scripts/update_skill.sh --verbose` to diagnose update failures. Run `install.sh` again to repair missing or stale hook entries without duplicating them.
