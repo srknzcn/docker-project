@@ -1,6 +1,6 @@
 # PostgreSQL projects
 
-Read this file when a service uses PostgreSQL. Many projects share one database server, so every project gets a fixed share of its connections. A project without limits can take the server down for all of them.
+Read this file when a service uses PostgreSQL. Many projects share one database server, so every project gets the same connection limit. A project without limits can take the server down for all of them.
 
 ## Contents
 
@@ -25,21 +25,22 @@ Read this file when a service uses PostgreSQL. Many projects share one database 
 
 ## Connection budget
 
-Agree on the size of the project before rendering. Ask when it is unknown; default to `small`.
-
-| Size | `DB_CONNECTION_BUDGET` |
-| --- | --- |
-| small | 15 |
-| medium | 20 |
-| large | 30 |
-
-The highest possible total must leave three connections for migrations and administration:
+Every project has the same limit: `DB_CONNECTION_BUDGET=30`. It is a ceiling, not a reservation: a small project that uses five connections does not occupy 30. The highest possible total must leave three connections for migrations and administration:
 
 ```text
 WEB_CONCURRENCY x DB_POOL_MAX_SIZE + DB_WORKER_CONNECTIONS + 3 <= DB_CONNECTION_BUDGET
 ```
 
-`DB_WORKER_CONNECTIONS` is the maximum of all background processes together: for each worker its ORM pool, its queue pool, and its `LISTEN` connection. A worker pool needs at most its concurrency plus one. Small projects should run one worker process. Recalculate when a process is added. Cover the total with a test in the project.
+`DB_WORKER_CONNECTIONS` is the maximum of all background processes together: for each worker its ORM pool, its queue pool, and its `LISTEN` connection. A worker pool needs at most its concurrency plus one. Small projects should run one worker process. Recalculate when a process is added.
+
+Two places hold the limit, and they have different jobs:
+
+- `DB_CONNECTION_BUDGET` in the env file is a setting. Anyone who works on the project can change it. The application reads it at startup, adds up its processes, and refuses to start above it, so a wrong value fails the deploy instead of the shared server.
+- `CONNECTION LIMIT` on the database role is the lock. Only the database administrator can change it. Never give a project the administrator password to automate this.
+
+A project that needs more asks the administrator first; then both values are raised together.
+
+Implement the startup check in the language of the project, before migrations run. Derive the worker numbers from the Supervisor config or the start command instead of a second constant. Skip the check in development when no pool is used. Cover it with a test: starts at the limit, stops above it.
 
 ## Environment keys
 
@@ -47,7 +48,7 @@ The renderer detects PostgreSQL from dependency manifests, or takes `--database 
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `DB_CONNECTION_BUDGET` | 15 | Share of the project on the database server |
+| `DB_CONNECTION_BUDGET` | 30 | Most connections of the whole project: all web processes and workers together |
 | `WEB_CONCURRENCY` | 1 | Web processes |
 | `DB_POOL_MIN_SIZE` | 0 | Idle connections per web process |
 | `DB_POOL_MAX_SIZE` | 5 | Upper limit per web process |
@@ -94,6 +95,6 @@ Container health checks that query the database keep one or two connections open
 - [ ] Own database and `<project>_app` role, no superuser in any connection URL
 - [ ] Pool limits read from the environment and verified at runtime
 - [ ] Workers and queue library counted in `DB_WORKER_CONNECTIONS`
-- [ ] A project test covers the total
+- [ ] The application checks `DB_CONNECTION_BUDGET` at startup, and a test covers it
 - [ ] Role has `CONNECTION LIMIT` and `idle_in_transaction_session_timeout`
 - [ ] The new database is part of the backup, and a restore was tested

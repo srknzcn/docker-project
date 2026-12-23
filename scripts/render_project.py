@@ -1120,10 +1120,17 @@ def _env_content(
 
 def _postgresql_env(services: list[Service]) -> list[str]:
     lines = [
-        "# PostgreSQL connections; the server is shared (docker-project: references/postgresql.md).",
-        "# Share of this project: small 15, medium 20, large 30.",
-        "DB_CONNECTION_BUDGET=15",
-        "# Maximum of all background processes together, including LISTEN connections.",
+        "# --- Database connections (docker-project: references/postgresql.md) ---",
+        "# ONE PostgreSQL server is shared by ALL projects. If one project opens too many",
+        "# connections, every project stops working.",
+        "#",
+        "# Upper limit for the WHOLE project: all web processes and all workers together,",
+        "# plus 3 spare for migrations. The application must not start above it.",
+        "# Do not raise it here alone: the same limit belongs on the database role",
+        "# (CONNECTION LIMIT), and only the database administrator can change that one.",
+        "# Ask first, then raise both.",
+        "DB_CONNECTION_BUDGET=30",
+        "# Most connections of all background processes together, including LISTEN.",
         "DB_WORKER_CONNECTIONS=0",
     ]
     if any(service.runtime == "php" for service in services):
@@ -1131,10 +1138,14 @@ def _postgresql_env(services: list[Service]) -> list[str]:
     return [
         *lines,
         "WEB_CONCURRENCY=1",
-        "# Per web process. WAIT is the wait for a free connection, not a query limit.",
+        "# Limits of ONE web process.",
+        "# Connections kept open without traffic. 0: opened on demand, reused, closed when unused.",
         "DB_POOL_MIN_SIZE=0",
+        "# Most connections of one web process. More requests than this wait for a free one.",
         "DB_POOL_MAX_SIZE=5",
+        "# How long a request waits for a free connection, then it fails. Never cuts a running query.",
         "DB_POOL_WAIT_SECONDS=2",
+        "# An unused connection is closed after this time.",
         "DB_POOL_MAX_IDLE_SECONDS=60",
     ]
 

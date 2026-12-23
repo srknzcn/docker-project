@@ -159,7 +159,7 @@ Use the root `etc/` structure for the primary service. For secondary services us
 Treat the database server as shared by many projects. When a service uses PostgreSQL, follow [postgresql.md](postgresql.md):
 
 - One database and one `<project>_app` role per project; never the `postgres` superuser.
-- A connection share per project (`DB_CONNECTION_BUDGET`), enforced on the role with `CONNECTION LIMIT`.
+- One limit of 30 connections for every project (`DB_CONNECTION_BUDGET`), checked by the application at startup and enforced on the role with `CONNECTION LIMIT`.
 - A pool with no idle connection and at most 5 connections per web process, configured through `DB_POOL_*` and actually read by the application.
 - Workers, queue libraries, and `LISTEN` connections counted in `DB_WORKER_CONNECTIONS`.
 

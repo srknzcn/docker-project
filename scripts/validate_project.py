@@ -106,7 +106,7 @@ PHP_FPM_CHILDREN = 5
 
 
 def _validate_postgresql(name: str, values: dict[str, str], has_php: bool, report: Report) -> None:
-    """Check the connection share (references/postgresql.md) without printing any value but counts."""
+    """Check the connection limit (references/postgresql.md) without printing any value but counts."""
     superuser = any(re.match(r"\s*[\"']?postgres(ql)?(\+\w+)?://postgres[:@]", value) for value in values.values())
     report.require(not superuser, f"{name}: the application must not connect as the postgres superuser")
 
