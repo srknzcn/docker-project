@@ -55,7 +55,7 @@ Create a project-specific Docker structure after inspecting the current folder. 
    - For `folder_state=populated` with `needs_input`, inspect the existing code more deeply and infer what evidence supports. Ask only for decisions that remain unsafe to infer.
    - For `folder_state=empty`, ask for the project name, runtime/framework, topology (`single`, `split-web`, or `mobile-backend`), and application commands or ports when they cannot follow the standard defaults. Derive source paths from the mandatory `www` layout.
 4. Apply the namespace hard gate. Do not render anything until the user has explicitly supplied or confirmed the namespace in the current interaction.
-5. Read `<skill-root>/references/profiles.md` for the selected topology, `<skill-root>/references/standard.md` for invariants, and `<skill-root>/references/bootstrap.md` when creating or relocating source.
+5. Read `<skill-root>/references/profiles.md` for the selected topology, `<skill-root>/references/standard.md` for invariants, `<skill-root>/references/bootstrap.md` when creating or relocating source, and `<skill-root>/references/postgresql.md` when a service uses PostgreSQL. For PostgreSQL also ask for the project size (small 15, medium 20, large 30 connections) unless it is known; the default is small.
 6. Preview source normalization before changing files:
 
    ```bash
@@ -138,6 +138,7 @@ Create a project-specific Docker structure after inspecting the current folder. 
 - Roll back to the previous container when startup or health verification fails.
 - Use root env values as optional runtime overrides. Filter blank assignments out before `docker run --env-file`.
 - Keep database, Redis, and other stateful services external unless the user explicitly requests project-owned containers.
+- When a service uses PostgreSQL, treat the server as shared: apply `references/postgresql.md`, wire the `DB_POOL_*` values into the application, and keep the total within `DB_CONNECTION_BUDGET`. Env keys that the application does not read are not a finished setup.
 - For native mobile projects, containerize the backend and local Metro/Expo development service. Do not pretend a native iOS/Android production app is a long-lived Docker service; `build.prod.sh` runs only deployable backend/web services.
 
 ## Safe adaptation
@@ -158,4 +159,5 @@ Create a project-specific Docker structure after inspecting the current folder. 
 - [profiles.md](references/profiles.md): topology and path rules.
 - [standard.md](references/standard.md): complete runtime, env, build, rollback, and security contract.
 - [bootstrap.md](references/bootstrap.md): empty-project framework bootstrap and existing-project relocation rules.
+- [postgresql.md](references/postgresql.md): connection share, pool settings per library, role SQL, and checklist for PostgreSQL projects.
 - `assets/templates/`: canonical shared nginx, cron, ignore, and shell fragments used by the renderer.

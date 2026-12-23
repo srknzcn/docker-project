@@ -99,6 +99,40 @@ def _validate_env(path: Path, required: set[str], report: Report) -> dict[str, s
     return values
 
 
+# Connections kept free for migrations and administration.
+DB_CONNECTION_MARGIN = 3
+# pm.max_children of the official PHP image; the generated pool file does not change it.
+PHP_FPM_CHILDREN = 5
+
+
+def _validate_postgresql(name: str, values: dict[str, str], has_php: bool, report: Report) -> None:
+    """Check the connection share (references/postgresql.md) without printing any value but counts."""
+    superuser = any(re.match(r"\s*[\"']?postgres(ql)?(\+\w+)?://postgres[:@]", value) for value in values.values())
+    report.require(not superuser, f"{name}: the application must not connect as the postgres superuser")
+
+    keys = ["DB_CONNECTION_BUDGET", "DB_WORKER_CONNECTIONS"]
+    if not has_php:
+        keys += ["WEB_CONCURRENCY", "DB_POOL_MIN_SIZE", "DB_POOL_MAX_SIZE"]
+    invalid = [key for key in keys if not re.fullmatch(r"[0-9]+", values.get(key, "").strip())]
+    if invalid:
+        report.errors.append(f"{name}: PostgreSQL keys must be whole numbers: {', '.join(invalid)}")
+        return
+    number = {key: int(values[key]) for key in keys}
+    if has_php:
+        total = PHP_FPM_CHILDREN + number["DB_WORKER_CONNECTIONS"]
+    else:
+        report.require(
+            number["DB_POOL_MIN_SIZE"] <= number["DB_POOL_MAX_SIZE"] and number["DB_POOL_MAX_SIZE"] >= 1,
+            f"{name}: DB_POOL_MIN_SIZE must not exceed DB_POOL_MAX_SIZE",
+        )
+        total = number["WEB_CONCURRENCY"] * number["DB_POOL_MAX_SIZE"] + number["DB_WORKER_CONNECTIONS"]
+    report.require(
+        total + DB_CONNECTION_MARGIN <= number["DB_CONNECTION_BUDGET"],
+        f"{name}: {total} connections plus {DB_CONNECTION_MARGIN} spare must fit into the budget of "
+        f"{number['DB_CONNECTION_BUDGET']}",
+    )
+
+
 def _shell_syntax(path: Path, report: Report) -> None:
     if not path.is_file():
         report.errors.append(f"Missing {path.relative_to(path.parents[1])}")
@@ -331,7 +365,10 @@ def validate(root: Path) -> Report:
     report.require(len(env_prefixes) == len(set(env_prefixes)), "unique env prefixes")
 
     for env_name in (".env.dev", ".env.prod", ".env.dev.example", ".env.prod.example"):
-        _validate_env(root / env_name, required_env, report)
+        values = _validate_env(root / env_name, required_env, report)
+        if values and manifest.get("database") == "postgresql":
+            has_php = any(isinstance(item, dict) and item.get("runtime") == "php" for item in services)
+            _validate_postgresql(env_name, values, has_php, report)
 
     for script_name in ("build.sh", "build.dev.sh", "build.prod.sh"):
         _shell_syntax(root / "docker" / script_name, report)

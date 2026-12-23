@@ -8,6 +8,7 @@
 - Build contract
 - Runtime contract
 - Runtime-specific rules
+- PostgreSQL connections
 - Security and validation
 
 ## Local-only boundary
@@ -152,6 +153,17 @@ Use the root `etc/` structure for the primary service. For secondary services us
 - Treat React Native/Expo as a mobile dev service, not a static web frontend.
 - Proxy Metro/Expo through nginx only for local development.
 - Do not run a native mobile container in production mode.
+
+## PostgreSQL connections
+
+Treat the database server as shared by many projects. When a service uses PostgreSQL, follow [postgresql.md](postgresql.md):
+
+- One database and one `<project>_app` role per project; never the `postgres` superuser.
+- A connection share per project (`DB_CONNECTION_BUDGET`), enforced on the role with `CONNECTION LIMIT`.
+- A pool with no idle connection and at most 5 connections per web process, configured through `DB_POOL_*` and actually read by the application.
+- Workers, queue libraries, and `LISTEN` connections counted in `DB_WORKER_CONNECTIONS`.
+
+The database itself stays outside the generated containers.
 
 ## Security and validation
 
